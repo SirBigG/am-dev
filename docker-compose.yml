@@ -57,6 +57,19 @@ services:
       - "8081"
 
 
+  search_index:
+    build: ./am-core
+    command: python -u manage.py sync_search_index --watch --interval 2
+    container_name: am-search-index
+    restart: unless-stopped
+    volumes:
+      - ./am-core:/am-core
+    env_file:
+      - am.env
+    depends_on:
+      - db
+      - core
+
   forum_instance:
     build: ./forum_instance
     container_name: am-forum-instance
