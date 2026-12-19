@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    environment {
+        STAGING_SSH = 'agro-staging'
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                script {
+                    env.RELEASE = sh(
+                        script: 'git -C am-core rev-parse --short=12 HEAD',
+                        returnStdout: true
+                    ).trim() + "-${env.BUILD_NUMBER}"
+                }
+                sh 'bash deploy/jenkins/pipeline.sh build'
+            }
+        }
+        stage('Upload via SSH') {
+            steps {
+                sh 'bash deploy/jenkins/pipeline.sh upload'
+            }
+        }
+        stage('Start candidate') {
+            steps {
+                sh 'bash deploy/jenkins/pipeline.sh start'
+            }
+        }
+        stage('Health check') {
+            steps {
+                sh 'bash deploy/jenkins/pipeline.sh health'
+            }
+        }
+        stage('Switch traffic') {
+            steps {
+                sh 'bash deploy/jenkins/pipeline.sh switch'
+            }
+        }
+    }
+}

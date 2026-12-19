@@ -1,0 +1,42 @@
+String baseline = "3944d4282952-${env.BUILD_NUMBER}"
+String candidate = "486f2dfff7c5-${env.BUILD_NUMBER}"
+
+withEnv(['LOCAL_STAGING=1', 'REHEARSAL=1', 'STAGING_SSH=agro-staging',
+         'PATH+AGRO=/usr/local/bin:/opt/homebrew/bin']) {
+    stage('Build both revisions') {
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh build"
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh build"
+    }
+    stage('Upload both via SSH') {
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh upload"
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh upload"
+    }
+    stage('Publish versioned CSS and JS') {
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh publish"
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh publish"
+    }
+    stage('Start baseline and search worker') {
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh start"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh health"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh switch"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh worker"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh verify-worker"
+    }
+    stage('Start and check candidate') {
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh start"
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh health"
+    }
+    stage('Switch under traffic') {
+        sh "python3 deploy/jenkins/local/check-switch.py $baseline $candidate"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh verify-worker"
+    }
+    stage('Rollback under traffic') {
+        sh "python3 deploy/jenkins/local/check-switch.py $candidate $baseline"
+        sh "RELEASE=$baseline bash deploy/jenkins/pipeline.sh verify-worker"
+    }
+    stage('Update search worker separately') {
+        sh "RELEASE=$candidate PREVIOUS_RELEASE=$baseline bash deploy/jenkins/pipeline.sh worker"
+        sh "RELEASE=$candidate bash deploy/jenkins/pipeline.sh verify-worker"
+        sh "curl -fsS http://127.0.0.1:18081/__release_probe__/ | grep -F '/static/releases/$baseline/'"
+    }
+}

@@ -1,0 +1,23 @@
+name: agromega-registry
+services:
+  registry:
+    image: ${REGISTRY_IMAGE:?Set a verified registry image digest}
+    restart: unless-stopped
+    environment:
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: AgroMega Registry
+      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+      REGISTRY_HTTP_RELATIVEURLS: "true"
+    volumes:
+      - registry-data:/var/lib/registry
+      - ./auth:/auth:ro
+    networks:
+      origin:
+        aliases:
+          - agro-registry
+networks:
+  origin:
+    external: true
+    name: bugaga_default
+volumes:
+  registry-data:

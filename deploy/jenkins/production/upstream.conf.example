@@ -1,0 +1,2 @@
+set $core_release baseline;
+set $core_upstream http://bugaga-core-1:8081;

@@ -1,0 +1,22 @@
+# Install into /staging/production-config/core-release.conf inside the isolated
+# staging Engine. Use a separate bucket with credentials restricted to it.
+EXPECTED_HOSTNAME=agro-jenkins-staging
+NETWORK=agro-production-config-staging
+NGINX_CONTAINER=agro-staging-nginx
+CORE_ENV_FILE=/staging/production-config/core.env
+CORE_RUN_ARGS=()
+UPSTREAM_FILE=/staging/route/core.conf
+STATE_DIR=/staging/production-config/state
+ROUTE_LOCK=/staging/production-config/route.lock
+BASELINE_CONTAINER=replace-with-staging-baseline-container
+BASELINE_STATIC_PREFIX=static
+BASELINE_MEDIA_VERSION=
+BASELINE_STATIC_FINGERPRINT=
+PUBLIC_URL=http://127.0.0.1:18081
+HEALTH_HOST=localhost
+HEALTH_PATH=/service-worker.js
+STAGING_BUCKET=replace-with-separate-staging-bucket
+STAGING_REGION=replace-with-spaces-region
+STATIC_CDN="https://$STAGING_BUCKET.$STAGING_REGION.cdn.digitaloceanspaces.com"
+MIN_AVAILABLE_MIB=400
+MIN_DISK_FREE_MIB=2048

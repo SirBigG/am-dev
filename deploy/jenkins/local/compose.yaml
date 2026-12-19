@@ -1,0 +1,16 @@
+name: agro-jenkins-staging
+services:
+  staging:
+    build: .
+    hostname: agro-jenkins-staging
+    privileged: true
+    ports:
+      - "127.0.0.1:22272:22"
+      - "127.0.0.1:18081:18081"
+    volumes:
+      - engine:/var/lib/docker
+      - ./.state:/staging
+      - ./staging-core.conf:/etc/agromega/staging-core.conf:ro
+      - ./nginx.conf:/etc/staging-nginx.conf:ro
+volumes:
+  engine:

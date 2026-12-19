@@ -1,0 +1,80 @@
+def releaseCommand(String release, String assets, String action, boolean capture = false) {
+    sh script: "RELEASE=$release ASSET_VERSION=$assets bash deploy/jenkins/pipeline.sh $action",
+       returnStdout: capture
+}
+
+def prepare(String release, String currentAssets, String currentFingerprint,
+            boolean allowMigrations, boolean allowStatic) {
+    String pending
+    String fingerprint
+    boolean publish
+    stage('Plan optional actions') {
+        pending = releaseCommand(release, currentAssets, 'pending', true).trim()
+        fingerprint = releaseCommand(release, currentAssets, 'fingerprint', true).trim()
+        if (!(fingerprint ==~ /[0-9a-f]{64}/)) {
+            error('Static fingerprint unavailable')
+        }
+        publish = fingerprint != currentFingerprint
+        if (pending && !allowMigrations) {
+            error("Pending migrations require approval: $pending")
+        }
+        if (publish && !allowStatic) {
+            error('Static inputs changed and collection is disabled')
+        }
+        if ((pending as boolean) != allowMigrations || publish != allowStatic) {
+            error('Rehearsal fixture did not produce its expected release plan')
+        }
+        echo "Pending migrations: ${pending ?: 'none'}. Static publication required: $publish."
+    }
+
+    String assets = publish ? release : currentAssets
+    stage('Migrate if needed') {
+        if (pending) {
+            releaseCommand(release, assets, 'migrate')
+            if (releaseCommand(release, assets, 'pending-after', true).trim()) {
+                error('Migration plan is still pending after migrate')
+            }
+        } else {
+            echo 'Skipped migrate: no pending schema changes'
+        }
+    }
+    stage('Collect static if needed') {
+        if (publish) {
+            releaseCommand(release, assets, 'publish')
+        } else {
+            echo "Skipped collectstatic: static fingerprint matches active release; keeping MEDIA_VERSION=$assets"
+            releaseCommand(release, assets, 'verify-reuse')
+        }
+        releaseCommand(release, assets, 'verify-static')
+    }
+    stage('Start, check and switch') {
+        releaseCommand(release, assets, 'start')
+        releaseCommand(release, assets, 'health')
+        releaseCommand(release, assets, 'switch')
+        sh """response=\$(curl -fsS -i http://127.0.0.1:18081/__release_probe__/)
+printf '%s\\n' "\$response" | grep -F '/static/releases/$assets/'
+printf '%s\\n' "\$response" | tr -d '\\r' | grep -Fxi 'X-Agro-Core-Release: $release'
+"""
+    }
+    return fingerprint
+}
+
+String fixture = "70${env.BUILD_NUMBER}"
+String publishRelease = "3944d4282952-$fixture"
+String reuseRelease = "486f2dfff7c5-$fixture"
+
+withEnv(['LOCAL_STAGING=1', 'REHEARSAL=1', 'STAGING_SSH=agro-staging',
+         "MIGRATION_FIXTURE=$fixture", 'PATH+AGRO=/usr/local/bin:/opt/homebrew/bin']) {
+    stage('Build and upload two revisions') {
+        releaseCommand(publishRelease, publishRelease, 'build')
+        releaseCommand(reuseRelease, publishRelease, 'build')
+        releaseCommand(publishRelease, publishRelease, 'upload')
+        releaseCommand(reuseRelease, publishRelease, 'upload')
+    }
+    stage('Scenario 1 - pending migration and changed static') {
+        env.REHEARSAL_STATIC_HASH = prepare(publishRelease, publishRelease, '', true, true)
+    }
+    stage('Scenario 2 - reuse active static and skip migration') {
+        prepare(reuseRelease, publishRelease, env.REHEARSAL_STATIC_HASH, false, false)
+    }
+}

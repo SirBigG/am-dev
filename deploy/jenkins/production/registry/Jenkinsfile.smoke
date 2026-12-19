@@ -1,0 +1,37 @@
+pipeline {
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/Users/andriihots/Projects/am-dev'
+        }
+    }
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+        timestamps()
+    }
+    environment {
+        PATH = "/usr/local/bin:/opt/homebrew/bin:${env.PATH}"
+    }
+    stages {
+        stage('Build and push to Mac registry') {
+            steps {
+                script {
+                    env.PROBE_DIGEST = sh(
+                        script: 'bash deploy/jenkins/production/registry/tunnel-smoke.sh publish',
+                        returnStdout: true
+                    ).trim()
+                    if (!(env.PROBE_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
+                        error('Missing registry manifest digest')
+                    }
+                    echo "Published test image ${env.PROBE_DIGEST}"
+                }
+            }
+        }
+        stage('Tunnel, pull and verify on Droplet') {
+            steps {
+                sh 'bash deploy/jenkins/production/registry/tunnel-smoke.sh pull'
+            }
+        }
+    }
+}

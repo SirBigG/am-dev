@@ -1,0 +1,61 @@
+pipeline {
+    agent { label 'built-in' }
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+        timestamps()
+    }
+    parameters {
+        choice(name: 'ACTION', choices: ['deploy', 'rollback'], description: 'Deploy core or restore the preceding web release')
+        string(name: 'CORE_COMMIT', defaultValue: '', description: 'Full 40-character core commit SHA')
+        booleanParam(name: 'ALLOW_MIGRATE', defaultValue: false, description: 'Allow reviewed, backward-compatible pending migrations')
+        booleanParam(name: 'ALLOW_COLLECTSTATIC', defaultValue: false, description: 'Allow publication of changed static files to a new Spaces prefix')
+    }
+    environment {
+        PATH = "/usr/local/bin:/opt/homebrew/bin:${env.PATH}"
+    }
+    stages {
+        stage('Build') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                script {
+                    if (!(params.CORE_COMMIT ==~ /[0-9a-f]{40}/)) {
+                        error('Provide a full core commit SHA')
+                    }
+                    env.RELEASE_ID = "${params.CORE_COMMIT}-${env.BUILD_NUMBER}"
+                }
+                sh 'bash deploy/jenkins/production/build.sh'
+            }
+        }
+        stage('Upload via SSH') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                script {
+                    env.IMAGE_ID = sh(
+                        script: 'docker image inspect -f "{{.Id}}" "agromega-core-release:$RELEASE_ID"',
+                        returnStdout: true
+                    ).trim()
+                }
+                sh '''bash -o pipefail -c '
+                    docker image save "agromega-core-release:$RELEASE_ID" | gzip -1 |
+                        ssh -o BatchMode=yes -o StrictHostKeyChecking=yes agro-production "upload $RELEASE_ID $IMAGE_ID"
+                ' '''
+            }
+        }
+        stage('Prepare, switch and verify') {
+            when { expression { params.ACTION == 'deploy' } }
+            steps {
+                withEnv(["MIGRATE_ALLOWED=${params.ALLOW_MIGRATE}", "STATIC_ALLOWED=${params.ALLOW_COLLECTSTATIC}"]) {
+                    sh '''ssh -o BatchMode=yes -o StrictHostKeyChecking=yes agro-production \
+                        "deploy $RELEASE_ID $IMAGE_ID $MIGRATE_ALLOWED $STATIC_ALLOWED"'''
+                }
+            }
+        }
+        stage('Rollback web release') {
+            when { expression { params.ACTION == 'rollback' } }
+            steps {
+                sh 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes agro-production rollback'
+            }
+        }
+    }
+}

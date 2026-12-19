@@ -1,0 +1,23 @@
+EXPECTED_HOSTNAME=replace-with-verified-droplet-hostname
+NETWORK=bugaga_default
+NGINX_CONTAINER=bugaga-nginx-1
+CORE_ENV_FILE=/home/bugaga/am-dev/am.env
+# Confirm live mounts, networking and database hostname before installation.
+CORE_RUN_ARGS=(
+    --mount type=bind,src=/var/www/media,dst=/media
+    --mount type=bind,src=/var/www/static,dst=/static,readonly
+    --mount type=volume,src=bugaga_nginx-logs,dst=/var/log/nginx,readonly
+)
+UPSTREAM_FILE=/home/bugaga/src/core-release/upstream.conf
+STATE_DIR=/var/lib/agromega-core-release
+ROUTE_LOCK=/run/lock/agromega-nginx-reload.lock
+BASELINE_CONTAINER=bugaga-core-1
+BASELINE_STATIC_PREFIX=static
+# Read back only this setting from the existing core container.
+BASELINE_MEDIA_VERSION=
+# Optional verified, complete fingerprint of the currently deployed static inputs.
+# Leave empty for first adoption. This requires explicit publication authorization.
+BASELINE_STATIC_FINGERPRINT=
+PUBLIC_URL=https://agromega.in.ua
+STATIC_CDN=https://agromega.ams3.cdn.digitaloceanspaces.com
+HEALTH_PATH=/service-worker.js
