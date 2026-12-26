@@ -35,7 +35,9 @@ services:
       - "8000:8000"
 
   core:
-    build: ./am-core
+    build:
+      context: ./am-core
+      target: development
     command: /bin/sh -c "./bin/serve.sh"
     container_name: am-core
     # settings to use breakpoint with docker
